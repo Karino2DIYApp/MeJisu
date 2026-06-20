@@ -8,7 +8,10 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.view.MotionEvent
+import android.view.View
 import android.widget.ImageView
+import android.widget.SeekBar
+import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -20,6 +23,10 @@ import androidx.core.net.toUri
 
 class MainActivity : AppCompatActivity() {
     private lateinit var imageView: ImageView
+    private lateinit var pageSeekBar: SeekBar
+    private lateinit var currentPageText: TextView
+    private lateinit var totalPagesText: TextView
+    private lateinit var seekBarContainer: View
     private var pdfRenderer: PdfRenderer? = null
     private var currentPage: PdfRenderer.Page? = null
     private var parcelFileDescriptor: ParcelFileDescriptor? = null
@@ -69,6 +76,21 @@ class MainActivity : AppCompatActivity() {
             }
             true
         }
+
+        pageSeekBar = findViewById(R.id.pageSeekBar)
+        currentPageText = findViewById(R.id.currentPageText)
+        totalPagesText = findViewById(R.id.totalPagesText)
+        seekBarContainer = findViewById(R.id.seekBarContainer)
+
+        pageSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    showPage(progress)
+                }
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
 
         val uri = if (intent?.action == android.content.Intent.ACTION_SEND) {
             intent.getParcelableExtra<Uri>(android.content.Intent.EXTRA_STREAM)
@@ -140,10 +162,16 @@ class MainActivity : AppCompatActivity() {
                     val dist = Math.sqrt((dx * dx + dy * dy).toDouble()).toFloat()
                     if (dist < 10f) {
                         val viewWidth = imageView.width
-                        if (event.x < viewWidth / 4f) {
-                            showPage(pageIndex - 1)
-                        } else if (event.x > viewWidth * 3 / 4f) {
-                            showPage(pageIndex + 1)
+                        val viewHeight = imageView.height
+                        if (event.y > viewHeight * 3 / 4f && event.x > viewWidth / 4f && event.x < viewWidth * 3 / 4f) {
+                            seekBarContainer.visibility = if (seekBarContainer.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                        } else {
+                            seekBarContainer.visibility = View.GONE
+                            if (event.x < viewWidth / 4f) {
+                                showPage(pageIndex - 1)
+                            } else if (event.x > viewWidth * 3 / 4f) {
+                                showPage(pageIndex + 1)
+                            }
                         }
                     }
                 }
@@ -226,7 +254,10 @@ class MainActivity : AppCompatActivity() {
         try {
             parcelFileDescriptor = contentResolver.openFileDescriptor(uri, "r")
             parcelFileDescriptor?.let {
-                pdfRenderer = PdfRenderer(it)
+                val renderer = PdfRenderer(it)
+                pdfRenderer = renderer
+                pageSeekBar.max = Math.max(0, renderer.pageCount - 1)
+                totalPagesText.text = renderer.pageCount.toString()
                 return true
             }
         } catch (e: SecurityException) {
@@ -245,6 +276,8 @@ class MainActivity : AppCompatActivity() {
         currentPage?.close()
         currentPage = renderer.openPage(index)
         pageIndex = index
+        pageSeekBar.progress = index
+        currentPageText.text = (index + 1).toString()
 
         currentPage?.let { page ->
             if (isFirstPage) {
