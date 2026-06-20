@@ -1,0 +1,290 @@
+package io.github.karino2.croppagenate
+
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.graphics.PointF
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.view.MotionEvent
+import android.widget.ImageView
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import java.io.IOException
+import androidx.core.content.edit
+import androidx.core.net.toUri
+
+class MainActivity : AppCompatActivity() {
+    private lateinit var imageView: ImageView
+    private var pdfRenderer: PdfRenderer? = null
+    private var currentPage: PdfRenderer.Page? = null
+    private var parcelFileDescriptor: ParcelFileDescriptor? = null
+    private var pageIndex: Int = 0
+    private var isFirstPage = true
+    private var bitmapScale = 1f
+
+    private val matrix = Matrix()
+    private val savedMatrix = Matrix()
+    private var mode = NONE
+    private val start = PointF()
+    private val mid = PointF()
+    private var oldDist = 1f
+
+    private val openPdfLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let {
+            saveLastUri(it)
+            if (openRenderer(it)) {
+                showPage(0)
+            }
+        }
+    }
+
+    companion object {
+        private const val NONE = 0
+        private const val DRAG = 1
+        private const val ZOOM = 2
+        private const val PREF_NAME = "pdf_prefs"
+        private const val KEY_LAST_URI = "last_uri"
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContentView(R.layout.activity_main)
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main)) { v, insets ->
+            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
+            insets
+        }
+
+        imageView = findViewById(R.id.pdfImageView)
+        imageView.setOnTouchListener { v, event ->
+            handleTouch(event)
+            if (event.action == MotionEvent.ACTION_UP) {
+                v.performClick()
+            }
+            true
+        }
+
+        val uri = if (intent?.action == android.content.Intent.ACTION_SEND) {
+            intent.getParcelableExtra<Uri>(android.content.Intent.EXTRA_STREAM)
+        } else if (intent?.action == android.content.Intent.ACTION_VIEW) {
+            intent?.data
+        } else {
+            null
+        }
+
+        if (uri != null) {
+            if (openRenderer(uri)) {
+                showPage(0)
+            }
+        } else {
+            getLastUri()?.let {
+                if (openRenderer(it)) {
+                    showPage(0)
+                } else {
+                    openPdfLauncher.launch(arrayOf("application/pdf"))
+                }
+            } ?: run {
+                openPdfLauncher.launch(arrayOf("application/pdf"))
+            }
+        }
+    }
+
+    private fun saveLastUri(uri: Uri) {
+        // Try to take persistable permission if possible
+        try {
+            contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (e: Exception) {
+            // Not a persistable URI, or already granted
+        }
+        val prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE)
+        prefs.edit { putString(KEY_LAST_URI, uri.toString()) }
+    }
+
+    private fun clearLastUri() {
+        val prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE)
+        prefs.edit { remove(KEY_LAST_URI) }
+    }
+
+    private fun getLastUri(): Uri? {
+        val prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE)
+        val uriString = prefs.getString(KEY_LAST_URI, null) ?: return null
+        return uriString.toUri()
+    }
+
+    private fun handleTouch(event: MotionEvent) {
+        when (event.action and MotionEvent.ACTION_MASK) {
+            MotionEvent.ACTION_DOWN -> {
+                savedMatrix.set(matrix)
+                start.set(event.x, event.y)
+                mode = DRAG
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                oldDist = spacing(event)
+                if (oldDist > 10f) {
+                    savedMatrix.set(matrix)
+                    midPoint(mid, event)
+                    mode = ZOOM
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                val wasZoom = mode == ZOOM
+                if (mode == DRAG) {
+                    val dx = event.x - start.x
+                    val dy = event.y - start.y
+                    val dist = Math.sqrt((dx * dx + dy * dy).toDouble()).toFloat()
+                    if (dist < 10f) {
+                        val viewWidth = imageView.width
+                        if (event.x < viewWidth / 4f) {
+                            showPage(pageIndex - 1)
+                        } else if (event.x > viewWidth * 3 / 4f) {
+                            showPage(pageIndex + 1)
+                        }
+                    }
+                }
+                mode = NONE
+                if (wasZoom) refreshPdfRender()
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                val wasZoom = mode == ZOOM
+                mode = NONE
+                if (wasZoom) refreshPdfRender()
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (mode == DRAG) {
+                    matrix.set(savedMatrix)
+                    matrix.postTranslate(event.x - start.x, event.y - start.y)
+                } else if (mode == ZOOM) {
+                    val newDist = spacing(event)
+                    if (newDist > 10f) {
+                        matrix.set(savedMatrix)
+                        val scale = newDist / oldDist
+                        matrix.postScale(scale, scale, mid.x, mid.y)
+                    }
+                }
+            }
+        }
+        updateImageViewMatrix()
+    }
+
+    private fun updateImageViewMatrix() {
+        val m = Matrix(matrix)
+        if (bitmapScale > 0f) {
+            m.preScale(1f / bitmapScale, 1f / bitmapScale)
+        }
+        imageView.imageMatrix = m
+    }
+
+    private fun refreshPdfRender() {
+        val page = currentPage ?: return
+        val values = FloatArray(9)
+        matrix.getValues(values)
+        val targetScale = values[Matrix.MSCALE_X]
+
+        if (targetScale < 0.1f) return
+        if (bitmapScale > 0f && Math.abs(targetScale - bitmapScale) / bitmapScale < 0.2f) return
+
+        val renderScale = Math.min(targetScale, 4f)
+
+        val bw = (page.width * renderScale).toInt()
+        val bh = (page.height * renderScale).toInt()
+
+        if (bw <= 0 || bh <= 0) return
+        if (bw.toLong() * bh * 4 > 100 * 1024 * 1024) return
+
+        try {
+            val bitmap = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+            val m = Matrix()
+            m.setScale(renderScale, renderScale)
+            page.render(bitmap, null, m, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+
+            imageView.setImageBitmap(bitmap)
+            bitmapScale = renderScale
+            updateImageViewMatrix()
+        } catch (e: OutOfMemoryError) {
+        }
+    }
+
+    private fun spacing(event: MotionEvent): Float {
+        val x = event.getX(0) - event.getX(1)
+        val y = event.getY(0) - event.getY(1)
+        return Math.sqrt((x * x + y * y).toDouble()).toFloat()
+    }
+
+    private fun midPoint(point: PointF, event: MotionEvent) {
+        val x = event.getX(0) + event.getX(1)
+        val y = event.getY(0) + event.getY(1)
+        point.set(x / 2, y / 2)
+    }
+
+    private fun openRenderer(uri: Uri): Boolean {
+        try {
+            parcelFileDescriptor = contentResolver.openFileDescriptor(uri, "r")
+            parcelFileDescriptor?.let {
+                pdfRenderer = PdfRenderer(it)
+                return true
+            }
+        } catch (e: SecurityException) {
+            e.printStackTrace()
+            clearLastUri()
+        } catch (e: IOException) {
+            e.printStackTrace()
+        }
+        return false
+    }
+
+    private fun showPage(index: Int) {
+        val renderer = pdfRenderer ?: return
+        if (index < 0 || index >= renderer.pageCount) return
+
+        currentPage?.close()
+        currentPage = renderer.openPage(index)
+        pageIndex = index
+
+        currentPage?.let { page ->
+            if (isFirstPage) {
+                val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                imageView.setImageBitmap(bitmap)
+                bitmapScale = 1f
+                fitToScreen(page.width, page.height)
+                isFirstPage = false
+            } else {
+                bitmapScale = 0f
+                refreshPdfRender()
+            }
+        }
+    }
+
+    private fun fitToScreen(pageWidth: Int, pageHeight: Int) {
+        val viewWidth = imageView.width.toFloat()
+        val viewHeight = imageView.height.toFloat()
+        if (viewWidth <= 0f || viewHeight <= 0f) {
+            imageView.post { fitToScreen(pageWidth, pageHeight) }
+            return
+        }
+
+        val scaleX = viewWidth / pageWidth
+        val scaleY = viewHeight / pageHeight
+        val scale = Math.min(scaleX, scaleY)
+
+        val dx = (viewWidth - pageWidth * scale) / 2f
+        val dy = (viewHeight - pageHeight * scale) / 2f
+
+        matrix.setScale(scale, scale)
+        matrix.postTranslate(dx, dy)
+        updateImageViewMatrix()
+    }
+
+    override fun onDestroy() {
+        currentPage?.close()
+        pdfRenderer?.close()
+        parcelFileDescriptor?.close()
+        super.onDestroy()
+    }
+}
