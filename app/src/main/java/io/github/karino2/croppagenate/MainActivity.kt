@@ -32,9 +32,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var seekBarContainer: View
     private lateinit var topToolbar: View
     private lateinit var historyButton: Button
+    private lateinit var bookmarksButton: Button
+    private lateinit var bookmarkIndicator: View
     private var pdfRenderer: PdfRenderer? = null
     private var currentPage: PdfRenderer.Page? = null
     private var parcelFileDescriptor: ParcelFileDescriptor? = null
+    private var currentUri: Uri? = null
     private var pageIndex: Int = 0
     private var isFirstPage = true
     private var bitmapScale = 1f
@@ -63,6 +66,7 @@ class MainActivity : AppCompatActivity() {
         private const val PREF_NAME = "pdf_prefs"
         private const val KEY_LAST_URI = "last_uri"
         private const val KEY_HISTORY = "pdf_history"
+        private const val KEY_BOOKMARKS = "pdf_bookmarks"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -90,6 +94,8 @@ class MainActivity : AppCompatActivity() {
         seekBarContainer = findViewById(R.id.seekBarContainer)
         topToolbar = findViewById(R.id.topToolbar)
         historyButton = findViewById(R.id.historyButton)
+        bookmarksButton = findViewById(R.id.bookmarksButton)
+        bookmarkIndicator = findViewById(R.id.bookmarkIndicator)
 
         pageSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -103,6 +109,10 @@ class MainActivity : AppCompatActivity() {
 
         historyButton.setOnClickListener {
             showHistoryDialog()
+        }
+
+        bookmarksButton.setOnClickListener {
+            showBookmarksDialog()
         }
 
         val uri = if (intent?.action == android.content.Intent.ACTION_SEND) {
@@ -188,6 +198,50 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun showBookmarksDialog() {
+        val uri = currentUri ?: return
+        val bookmarks = getBookmarks(uri)
+        if (bookmarks.isEmpty()) {
+            android.widget.Toast.makeText(this, "No bookmarks for this file", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val items = bookmarks.map { "Page ${it + 1}" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Bookmarks")
+            .setItems(items) { _, which ->
+                showPage(bookmarks[which])
+            }
+            .show()
+    }
+
+    private fun toggleBookmark(uri: Uri, page: Int) {
+        val prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE)
+        val bookmarks = getBookmarks(uri).toMutableList()
+        if (bookmarks.contains(page)) {
+            bookmarks.remove(page)
+            android.widget.Toast.makeText(this, "Removed bookmark from page ${page + 1}", android.widget.Toast.LENGTH_SHORT).show()
+        } else {
+            bookmarks.add(page)
+            bookmarks.sort()
+            android.widget.Toast.makeText(this, "Bookmarked page ${page + 1}", android.widget.Toast.LENGTH_SHORT).show()
+        }
+        prefs.edit { putString(KEY_BOOKMARKS + "_" + uri.toString(), bookmarks.joinToString(",")) }
+    }
+
+    private fun getBookmarks(uri: Uri): List<Int> {
+        val prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE)
+        val bookmarksString = prefs.getString(KEY_BOOKMARKS + "_" + uri.toString(), "") ?: ""
+        if (bookmarksString.isEmpty()) return emptyList()
+        return bookmarksString.split(",").mapNotNull { it.toIntOrNull() }
+    }
+
+    private fun updateBookmarkIndicator() {
+        val uri = currentUri ?: return
+        val isBookmarked = getBookmarks(uri).contains(pageIndex)
+        bookmarkIndicator.visibility = if (isBookmarked) View.VISIBLE else View.GONE
+    }
+
     private fun saveLastUri(uri: Uri) {
         // Try to take persistable permission if possible
         try {
@@ -235,12 +289,16 @@ class MainActivity : AppCompatActivity() {
                         val viewWidth = imageView.width
                         val viewHeight = imageView.height
                         val isMiddleX = event.x > viewWidth / 4f && event.x < viewWidth * 3 / 4f
-                        val isTopOrBottomY = event.y < viewHeight / 4f || event.y > viewHeight * 3 / 4f
 
-                        if (isMiddleX && isTopOrBottomY) {
+                        if (isMiddleX) {
                             val nextVis = if (seekBarContainer.visibility == View.VISIBLE) View.GONE else View.VISIBLE
                             seekBarContainer.visibility = nextVis
                             topToolbar.visibility = nextVis
+                        } else if (event.x > viewWidth * 3 / 4f && event.y < viewHeight / 4f) {
+                            currentUri?.let {
+                                toggleBookmark(it, pageIndex)
+                                updateBookmarkIndicator()
+                            }
                         } else {
                             seekBarContainer.visibility = View.GONE
                             topToolbar.visibility = View.GONE
@@ -328,6 +386,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openRenderer(uri: Uri): Boolean {
+        currentUri = uri
         try {
             parcelFileDescriptor = contentResolver.openFileDescriptor(uri, "r")
             parcelFileDescriptor?.let {
@@ -355,6 +414,7 @@ class MainActivity : AppCompatActivity() {
         pageIndex = index
         pageSeekBar.progress = index
         currentPageText.text = (index + 1).toString()
+        updateBookmarkIndicator()
 
         currentPage?.let { page ->
             if (isFirstPage) {
