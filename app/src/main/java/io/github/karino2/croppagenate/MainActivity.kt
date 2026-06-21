@@ -7,13 +7,16 @@ import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
 import android.view.MotionEvent
 import android.view.View
+import android.widget.Button
 import android.widget.ImageView
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -27,6 +30,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var currentPageText: TextView
     private lateinit var totalPagesText: TextView
     private lateinit var seekBarContainer: View
+    private lateinit var topToolbar: View
+    private lateinit var historyButton: Button
     private var pdfRenderer: PdfRenderer? = null
     private var currentPage: PdfRenderer.Page? = null
     private var parcelFileDescriptor: ParcelFileDescriptor? = null
@@ -43,6 +48,7 @@ class MainActivity : AppCompatActivity() {
 
     private val openPdfLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let {
+            addToHistory(it)
             saveLastUri(it)
             if (openRenderer(it)) {
                 showPage(0)
@@ -56,6 +62,7 @@ class MainActivity : AppCompatActivity() {
         private const val ZOOM = 2
         private const val PREF_NAME = "pdf_prefs"
         private const val KEY_LAST_URI = "last_uri"
+        private const val KEY_HISTORY = "pdf_history"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -81,6 +88,8 @@ class MainActivity : AppCompatActivity() {
         currentPageText = findViewById(R.id.currentPageText)
         totalPagesText = findViewById(R.id.totalPagesText)
         seekBarContainer = findViewById(R.id.seekBarContainer)
+        topToolbar = findViewById(R.id.topToolbar)
+        historyButton = findViewById(R.id.historyButton)
 
         pageSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -91,6 +100,10 @@ class MainActivity : AppCompatActivity() {
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
+
+        historyButton.setOnClickListener {
+            showHistoryDialog()
+        }
 
         val uri = if (intent?.action == android.content.Intent.ACTION_SEND) {
             intent.getParcelableExtra<Uri>(android.content.Intent.EXTRA_STREAM)
@@ -115,6 +128,64 @@ class MainActivity : AppCompatActivity() {
                 openPdfLauncher.launch(arrayOf("application/pdf"))
             }
         }
+    }
+
+    private fun addToHistory(uri: Uri) {
+        try {
+            contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (e: Exception) {}
+
+        val prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE)
+        val history = getHistory().toMutableList()
+        val uriString = uri.toString()
+        history.remove(uriString)
+        history.add(0, uriString)
+        val limitedHistory = history.take(20)
+        prefs.edit { putString(KEY_HISTORY, limitedHistory.joinToString(",")) }
+    }
+
+    private fun getHistory(): List<String> {
+        val prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE)
+        val historyString = prefs.getString(KEY_HISTORY, "") ?: ""
+        return if (historyString.isEmpty()) emptyList() else historyString.split(",")
+    }
+
+    private fun getFileName(uri: Uri): String {
+        var name = ""
+        try {
+            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (cursor.moveToFirst()) {
+                    name = cursor.getString(nameIndex)
+                }
+            }
+        } catch (e: Exception) {}
+        return name.ifEmpty { uri.lastPathSegment ?: uri.toString() }
+    }
+
+    private fun showHistoryDialog() {
+        val historyStrings = getHistory()
+        if (historyStrings.isEmpty()) {
+            openPdfLauncher.launch(arrayOf("application/pdf"))
+            return
+        }
+
+        val historyUris = historyStrings.map { it.toUri() }
+        val fileNames = historyUris.map { getFileName(it) }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("History")
+            .setItems(fileNames) { _, which ->
+                val selectedUri = historyUris[which]
+                saveLastUri(selectedUri)
+                if (openRenderer(selectedUri)) {
+                    showPage(0)
+                }
+            }
+            .setPositiveButton("Open New...") { _, _ ->
+                openPdfLauncher.launch(arrayOf("application/pdf"))
+            }
+            .show()
     }
 
     private fun saveLastUri(uri: Uri) {
@@ -163,10 +234,16 @@ class MainActivity : AppCompatActivity() {
                     if (dist < 10f) {
                         val viewWidth = imageView.width
                         val viewHeight = imageView.height
-                        if (event.y > viewHeight * 3 / 4f && event.x > viewWidth / 4f && event.x < viewWidth * 3 / 4f) {
-                            seekBarContainer.visibility = if (seekBarContainer.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                        val isMiddleX = event.x > viewWidth / 4f && event.x < viewWidth * 3 / 4f
+                        val isTopOrBottomY = event.y < viewHeight / 4f || event.y > viewHeight * 3 / 4f
+
+                        if (isMiddleX && isTopOrBottomY) {
+                            val nextVis = if (seekBarContainer.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                            seekBarContainer.visibility = nextVis
+                            topToolbar.visibility = nextVis
                         } else {
                             seekBarContainer.visibility = View.GONE
+                            topToolbar.visibility = View.GONE
                             if (event.x < viewWidth / 4f) {
                                 showPage(pageIndex - 1)
                             } else if (event.x > viewWidth * 3 / 4f) {
