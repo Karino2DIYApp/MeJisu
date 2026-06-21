@@ -23,6 +23,7 @@ import androidx.core.view.WindowInsetsCompat
 import java.io.IOException
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import androidx.core.view.isVisible
 
 class MainActivity : AppCompatActivity() {
     private lateinit var imageView: ImageView
@@ -291,10 +292,10 @@ class MainActivity : AppCompatActivity() {
                         val isMiddleX = event.x > viewWidth / 4f && event.x < viewWidth * 3 / 4f
 
                         if (isMiddleX) {
-                            val nextVis = if (seekBarContainer.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                            val nextVis = if (seekBarContainer.isVisible) View.GONE else View.VISIBLE
                             seekBarContainer.visibility = nextVis
                             topToolbar.visibility = nextVis
-                        } else if (event.x > viewWidth * 3 / 4f && event.y < viewHeight / 4f) {
+                        } else if (event.x > viewWidth * 3 / 4f && event.y < viewHeight / 6f) {
                             currentUri?.let {
                                 toggleBookmark(it, pageIndex)
                                 updateBookmarkIndicator()
