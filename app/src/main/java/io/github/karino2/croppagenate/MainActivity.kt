@@ -68,6 +68,7 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_LAST_URI = "last_uri"
         private const val KEY_HISTORY = "pdf_history"
         private const val KEY_BOOKMARKS = "pdf_bookmarks"
+        private const val KEY_LAST_PAGE_PREFIX = "last_page_"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -131,7 +132,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             getLastUri()?.let {
                 if (openRenderer(it)) {
-                    showPage(0)
+                    showPage(getLastPage(it))
                 } else {
                     openPdfLauncher.launch(arrayOf("application/pdf"))
                 }
@@ -139,6 +140,25 @@ class MainActivity : AppCompatActivity() {
                 openPdfLauncher.launch(arrayOf("application/pdf"))
             }
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        saveCurrentPage()
+    }
+
+    private fun saveCurrentPage() {
+        val uri = currentUri ?: return
+        // We only save page for URIs that are in our history (SAF opened)
+        if (getHistory().contains(uri.toString())) {
+            val prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE)
+            prefs.edit { putInt(KEY_LAST_PAGE_PREFIX + uri.toString(), pageIndex) }
+        }
+    }
+
+    private fun getLastPage(uri: Uri): Int {
+        val prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE)
+        return prefs.getInt(KEY_LAST_PAGE_PREFIX + uri.toString(), 0)
     }
 
     private fun addToHistory(uri: Uri) {
@@ -187,13 +207,15 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("History")
             .setItems(fileNames) { _, which ->
+                saveCurrentPage()
                 val selectedUri = historyUris[which]
                 saveLastUri(selectedUri)
                 if (openRenderer(selectedUri)) {
-                    showPage(0)
+                    showPage(getLastPage(selectedUri))
                 }
             }
             .setPositiveButton("Open New...") { _, _ ->
+                saveCurrentPage()
                 openPdfLauncher.launch(arrayOf("application/pdf"))
             }
             .show()
