@@ -209,6 +209,7 @@ class MainActivity : AppCompatActivity() {
             .setItems(fileNames) { _, which ->
                 saveCurrentPage()
                 val selectedUri = historyUris[which]
+                addToHistory(selectedUri)
                 saveLastUri(selectedUri)
                 if (openRenderer(selectedUri)) {
                     showPage(getLastPage(selectedUri))
