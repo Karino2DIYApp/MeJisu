@@ -4,49 +4,110 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Paper Sheet -->
+    <!-- ZIP Folder Background Shadow/Tab -->
+    <path
+        android:fillColor="#1E293B"
+        android:pathData="M22,26 h20 l4,4 h32 a4,4 0 0,1 4,4 v46 a4,4 0 0,1 -4,4 h-56 a4,4 0 0,1 -4,-4 z" />
+
+    <!-- ZIP Zipper Tape (Left Side) -->
+    <path
+        android:fillColor="#334155"
+        android:pathData="M24,24 h8 v58 h-8 z" />
+
+    <!-- ZIP Zipper Teeth (Alternating Gold) -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M29,27 h3 v2 h-3 z M26,31 h3 v2 h-3 z M29,35 h3 v2 h-3 z M26,39 h3 v2 h-3 z M29,43 h3 v2 h-3 z M26,47 h3 v2 h-3 z M29,51 h3 v2 h-3 z M26,55 h3 v2 h-3 z M29,59 h3 v2 h-3 z M26,63 h3 v2 h-3 z M29,67 h3 v2 h-3 z M26,71 h3 v2 h-3 z M29,75 h3 v2 h-3 z" />
+
+    <!-- ZIP Slider & Pull Tab -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M25,43 h6 v8 h-6 z" />
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M26,51 h4 v6 h-4 z" />
+
+    <!-- Markdown Document Sheet -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M30,22 H78 V64 L54,88 H30 Z" />
+        android:pathData="M34,22 h34 l14,14 v42 a4,4 0 0,1 -4,4 h-44 a4,4 0 0,1 -4,-4 v-52 a4,4 0 0,1 4,-4 z" />
 
-    <!-- Paging Fold (Bottom Right) - Larger -->
+    <!-- Paper Sheet Fold (Top Right) -->
     <path
-        android:fillColor="#CFD8DC"
-        android:pathData="M78,64 L54,88 H54 Z" />
-    <path
-        android:fillColor="#90A4AE"
-        android:pathData="M78,64 L54,88 L58,88 L78,68 Z" />
+        android:fillColor="#CBD5E1"
+        android:pathData="M68,22 v14 h14 z" />
 
-    <!-- Crop/Selection Frame (Blue) -->
-    <!-- Brackets/Handles -->
+    <!-- Markdown Badge (M↓ Icon Box) -->
     <path
-        android:strokeColor="#1976D2"
-        android:strokeWidth="3"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M40,42 V35 H47" />
-    <path
-        android:strokeColor="#1976D2"
-        android:strokeWidth="3"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M61,35 H68 V42" />
-    <path
-        android:strokeColor="#1976D2"
-        android:strokeWidth="3"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M40,58 V65 H47" />
-    <path
-        android:strokeColor="#1976D2"
-        android:strokeWidth="3"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M61,65 H68 V58" />
+        android:fillColor="#EFF6FF"
+        android:strokeColor="#2563EB"
+        android:strokeWidth="1.5"
+        android:pathData="M55,27 h17 a2,2 0 0,1 2,2 v11 a2,2 0 0,1 -2,2 h-17 a2,2 0 0,1 -2,-2 v-11 a2,2 0 0,1 2,-2 z" />
 
-    <!-- Shaded Selection Area -->
+    <!-- M Symbol -->
     <path
-        android:fillColor="#401976D2"
-        android:pathData="M42,37 H66 V63 H42 Z" />
+        android:strokeColor="#2563EB"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M58,31 v6 l2.5,-3 l2.5,3 v-6" />
+
+    <!-- Down Arrow Symbol (↓) -->
+    <path
+        android:strokeColor="#2563EB"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M68,31 v6 M66,35 l2,2 l2,-2" />
+
+    <!-- Markdown Task List Item 1: Checkbox [x] -->
+    <path
+        android:fillColor="#ECFDF5"
+        android:strokeColor="#10B981"
+        android:strokeWidth="1.5"
+        android:pathData="M37,45 h7 v7 h-7 z" />
+    <path
+        android:strokeColor="#10B981"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M38.5,48.5 l1.5,1.5 l3,-3" />
+    <path
+        android:strokeColor="#1E293B"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M48,48.5 h28" />
+
+    <!-- Markdown Bullet List Item 2: Bullet Dot -->
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M40.5,57.5 a2,2 0 1,1 -0.001,0" />
+    <path
+        android:strokeColor="#475569"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M48,57.5 h24" />
+
+    <!-- Markdown Bullet List Item 3: Bullet Dot -->
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M40.5,66.5 a2,2 0 1,1 -0.001,0" />
+    <path
+        android:strokeColor="#475569"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M48,66.5 h20" />
+
+    <!-- Markdown Dash List Item 4: Dash -->
+    <path
+        android:strokeColor="#6366F1"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M37.5,75.5 h3" />
+    <path
+        android:strokeColor="#94A3B8"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M48,75.5 h26" />
 
 </vector>
