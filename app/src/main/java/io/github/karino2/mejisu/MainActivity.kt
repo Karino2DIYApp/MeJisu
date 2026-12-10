@@ -1,5 +1,6 @@
 package io.github.karino2.mejisu
 
+import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.PointF
@@ -64,13 +65,14 @@ class MainActivity : AppCompatActivity() {
         private const val NONE = 0
         private const val DRAG = 1
         private const val ZOOM = 2
-        private const val PREF_NAME = "pdf_prefs"
+        private const val PREF_NAME = "mejis_prefs"
         private const val KEY_LAST_URI = "last_uri"
-        private const val KEY_HISTORY = "pdf_history"
-        private const val KEY_BOOKMARKS = "pdf_bookmarks"
+        private const val KEY_HISTORY = "mejis_history"
+        private const val KEY_BOOKMARKS = "mejis_bookmarks"
         private const val KEY_LAST_PAGE_PREFIX = "last_page_"
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
