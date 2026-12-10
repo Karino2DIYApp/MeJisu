@@ -1,13 +1,11 @@
 package io.github.karino2.mejisu
 
 import android.annotation.SuppressLint
-import android.graphics.Bitmap
+import android.content.Intent
 import android.graphics.Matrix
 import android.graphics.PointF
-import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Bundle
-import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.view.MotionEvent
 import android.view.View
@@ -15,15 +13,15 @@ import android.widget.Button
 import android.widget.ImageView
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import java.io.IOException
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 
 class MainActivity : AppCompatActivity() {
@@ -36,9 +34,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var historyButton: Button
     private lateinit var bookmarksButton: Button
     private lateinit var bookmarkIndicator: View
-    private var pdfRenderer: PdfRenderer? = null
-    private var currentPage: PdfRenderer.Page? = null
-    private var parcelFileDescriptor: ParcelFileDescriptor? = null
+
+    private var bookReader: BookReader? = null
+    private var currentDocWidth = 0
+    private var currentDocHeight = 0
     private var currentUri: Uri? = null
     private var pageIndex: Int = 0
     private var isFirstPage = true
@@ -119,9 +118,9 @@ class MainActivity : AppCompatActivity() {
             showBookmarksDialog()
         }
 
-        val uri = if (intent?.action == android.content.Intent.ACTION_SEND) {
-            intent.getParcelableExtra<Uri>(android.content.Intent.EXTRA_STREAM)
-        } else if (intent?.action == android.content.Intent.ACTION_VIEW) {
+        val uri = if (intent?.action == Intent.ACTION_SEND) {
+            intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        } else if (intent?.action == Intent.ACTION_VIEW) {
             intent?.data
         } else {
             null
@@ -165,7 +164,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun addToHistory(uri: Uri) {
         try {
-            contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (e: Exception) {}
 
         val prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE)
@@ -228,7 +227,7 @@ class MainActivity : AppCompatActivity() {
         val uri = currentUri ?: return
         val bookmarks = getBookmarks(uri)
         if (bookmarks.isEmpty()) {
-            android.widget.Toast.makeText(this, "No bookmarks for this file", android.widget.Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "No bookmarks for this file", Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -246,11 +245,11 @@ class MainActivity : AppCompatActivity() {
         val bookmarks = getBookmarks(uri).toMutableList()
         if (bookmarks.contains(page)) {
             bookmarks.remove(page)
-            android.widget.Toast.makeText(this, "Removed bookmark from page ${page + 1}", android.widget.Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Removed bookmark from page ${page + 1}", Toast.LENGTH_SHORT).show()
         } else {
             bookmarks.add(page)
             bookmarks.sort()
-            android.widget.Toast.makeText(this, "Bookmarked page ${page + 1}", android.widget.Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Bookmarked page ${page + 1}", Toast.LENGTH_SHORT).show()
         }
         prefs.edit { putString(KEY_BOOKMARKS + "_" + uri.toString(), bookmarks.joinToString(",")) }
     }
@@ -271,7 +270,7 @@ class MainActivity : AppCompatActivity() {
     private fun saveLastUri(uri: Uri) {
         // Try to take persistable permission if possible
         try {
-            contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (e: Exception) {
             // Not a persistable URI, or already granted
         }
@@ -337,12 +336,12 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 mode = NONE
-                if (wasZoom) refreshPdfRender()
+                if (wasZoom) refreshRender()
             }
             MotionEvent.ACTION_POINTER_UP -> {
                 val wasZoom = mode == ZOOM
                 mode = NONE
-                if (wasZoom) refreshPdfRender()
+                if (wasZoom) refreshRender()
             }
             MotionEvent.ACTION_MOVE -> {
                 if (mode == DRAG) {
@@ -369,8 +368,8 @@ class MainActivity : AppCompatActivity() {
         imageView.imageMatrix = m
     }
 
-    private fun refreshPdfRender() {
-        val page = currentPage ?: return
+    private fun refreshRender() {
+        val doc = bookReader ?: return
         val values = FloatArray(9)
         matrix.getValues(values)
         val targetScale = values[Matrix.MSCALE_X]
@@ -380,23 +379,10 @@ class MainActivity : AppCompatActivity() {
 
         val renderScale = Math.min(targetScale, 4f)
 
-        val bw = (page.width * renderScale).toInt()
-        val bh = (page.height * renderScale).toInt()
-
-        if (bw <= 0 || bh <= 0) return
-        if (bw.toLong() * bh * 4 > 100 * 1024 * 1024) return
-
-        try {
-            val bitmap = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
-            val m = Matrix()
-            m.setScale(renderScale, renderScale)
-            page.render(bitmap, null, m, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-
-            imageView.setImageBitmap(bitmap)
-            bitmapScale = renderScale
-            updateImageViewMatrix()
-        } catch (e: OutOfMemoryError) {
-        }
+        val bitmap = doc.renderPage(pageIndex, renderScale) ?: return
+        imageView.setImageBitmap(bitmap)
+        bitmapScale = renderScale
+        updateImageViewMatrix()
     }
 
     private fun spacing(event: MotionEvent): Float {
@@ -413,47 +399,43 @@ class MainActivity : AppCompatActivity() {
 
     private fun openRenderer(uri: Uri): Boolean {
         currentUri = uri
-        try {
-            parcelFileDescriptor = contentResolver.openFileDescriptor(uri, "r")
-            parcelFileDescriptor?.let {
-                val renderer = PdfRenderer(it)
-                pdfRenderer = renderer
-                pageSeekBar.max = Math.max(0, renderer.pageCount - 1)
-                totalPagesText.text = renderer.pageCount.toString()
-                return true
-            }
-        } catch (e: SecurityException) {
-            e.printStackTrace()
+        bookReader?.close()
+        val doc = BookReader.open(this, uri)
+        if (doc != null) {
+            bookReader = doc
+            pageSeekBar.max = Math.max(0, doc.pageCount - 1)
+            totalPagesText.text = doc.pageCount.toString()
+            return true
+        } else {
             clearLastUri()
-        } catch (e: IOException) {
-            e.printStackTrace()
         }
         return false
     }
 
     private fun showPage(index: Int) {
-        val renderer = pdfRenderer ?: return
-        if (index < 0 || index >= renderer.pageCount) return
+        val doc = bookReader ?: return
+        if (index < 0 || index >= doc.pageCount) return
 
-        currentPage?.close()
-        currentPage = renderer.openPage(index)
         pageIndex = index
         pageSeekBar.progress = index
         currentPageText.text = (index + 1).toString()
         updateBookmarkIndicator()
 
-        currentPage?.let { page ->
-            if (isFirstPage) {
-                val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+        val (w, h) = doc.getPageSize(index) ?: return
+        currentDocWidth = w
+        currentDocHeight = h
+
+        if (isFirstPage) {
+            val bitmap = doc.renderPage(index, 1f)
+            if (bitmap != null) {
                 imageView.setImageBitmap(bitmap)
                 bitmapScale = 1f
-                fitToScreen(page.width, page.height)
+                fitToScreen(currentDocWidth, currentDocHeight)
                 isFirstPage = false
-            } else {
-                bitmapScale = 0f
-                refreshPdfRender()
             }
+        } else {
+            bitmapScale = 0f
+            refreshRender()
         }
     }
 
@@ -478,9 +460,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        currentPage?.close()
-        pdfRenderer?.close()
-        parcelFileDescriptor?.close()
+        bookReader?.close()
+        bookReader = null
         super.onDestroy()
     }
 }
