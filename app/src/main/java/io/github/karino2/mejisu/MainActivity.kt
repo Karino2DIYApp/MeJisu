@@ -50,7 +50,14 @@ class MainActivity : AppCompatActivity() {
     private val mid = PointF()
     private var oldDist = 1f
 
-    private val openPdfLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    private val supportedMimeTypes = arrayOf(
+        "application/pdf",
+        "application/zip",
+        "application/x-zip-compressed",
+        "application/x-zip"
+    )
+
+    private val openFileLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let {
             addToHistory(it)
             saveLastUri(it)
@@ -135,10 +142,10 @@ class MainActivity : AppCompatActivity() {
                 if (openRenderer(it)) {
                     showPage(getLastPage(it))
                 } else {
-                    openPdfLauncher.launch(arrayOf("application/pdf"))
+                    openFileLauncher.launch(supportedMimeTypes)
                 }
             } ?: run {
-                openPdfLauncher.launch(arrayOf("application/pdf"))
+                openFileLauncher.launch(supportedMimeTypes)
             }
         }
     }
@@ -198,7 +205,7 @@ class MainActivity : AppCompatActivity() {
     private fun showHistoryDialog() {
         val historyStrings = getHistory()
         if (historyStrings.isEmpty()) {
-            openPdfLauncher.launch(arrayOf("application/pdf"))
+            openFileLauncher.launch(supportedMimeTypes)
             return
         }
 
@@ -218,7 +225,7 @@ class MainActivity : AppCompatActivity() {
             }
             .setPositiveButton("Open New...") { _, _ ->
                 saveCurrentPage()
-                openPdfLauncher.launch(arrayOf("application/pdf"))
+                openFileLauncher.launch(supportedMimeTypes)
             }
             .show()
     }
