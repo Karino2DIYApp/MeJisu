@@ -35,41 +35,49 @@
         android:visibility="gone"
         app:layout_constraintTop_toTopOf="parent">
 
-        <Button
+        <ImageButton
             android:id="@+id/tocDirButton"
-            style="?android:attr/borderlessButtonStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            style="?android:attr/actionButtonStyle"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:layout_gravity="end"
-            android:text="TOC Dir"
-            android:textColor="#FFFFFF" />
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="TOC Directory Settings"
+            android:src="@drawable/ic_settings"
+            app:tint="#FFFFFF" />
 
-        <Button
+        <ImageButton
             android:id="@+id/tocButton"
-            style="?android:attr/borderlessButtonStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            style="?android:attr/actionButtonStyle"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:layout_gravity="end"
-            android:text="TOC"
-            android:textColor="#FFFFFF" />
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Table of Contents"
+            android:src="@drawable/ic_toc"
+            app:tint="#FFFFFF" />
 
-        <Button
+        <ImageButton
             android:id="@+id/bookmarksButton"
-            style="?android:attr/borderlessButtonStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            style="?android:attr/actionButtonStyle"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:layout_gravity="end"
-            android:text="Bookmarks"
-            android:textColor="#FFFFFF" />
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Bookmarks"
+            android:src="@drawable/ic_bookmark"
+            app:tint="#FFFFFF" />
 
-        <Button
+        <ImageButton
             android:id="@+id/historyButton"
-            style="?android:attr/borderlessButtonStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            style="?android:attr/actionButtonStyle"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:layout_gravity="end"
-            android:text="History"
-            android:textColor="#FFFFFF" />
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="History"
+            android:src="@drawable/ic_history"
+            app:tint="#FFFFFF" />
     </androidx.appcompat.widget.Toolbar>
 
     <LinearLayout

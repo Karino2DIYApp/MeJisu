@@ -10,7 +10,7 @@ import android.provider.OpenableColumns
 import android.view.MotionEvent
 import android.view.View
 import android.widget.ArrayAdapter
-import android.widget.Button
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -32,10 +32,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var totalPagesText: TextView
     private lateinit var seekBarContainer: View
     private lateinit var topToolbar: View
-    private lateinit var historyButton: Button
-    private lateinit var bookmarksButton: Button
-    private lateinit var tocButton: Button
-    private lateinit var tocDirButton: Button
+    private lateinit var historyButton: ImageButton
+    private lateinit var bookmarksButton: ImageButton
+    private lateinit var tocButton: ImageButton
+    private lateinit var tocDirButton: ImageButton
     private lateinit var bookmarkIndicator: View
 
     private lateinit var tocDirectoryManager: TocDirectoryManager
