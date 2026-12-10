@@ -412,6 +412,8 @@ class MainActivity : AppCompatActivity() {
             bookReader = doc
             pageSeekBar.max = Math.max(0, doc.pageCount - 1)
             totalPagesText.text = doc.pageCount.toString()
+            isFirstPage = true
+            matrix.reset()
             return true
         } else {
             clearLastUri()
