@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.MotionEvent
 import android.view.View
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.SeekBar
@@ -33,7 +34,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var topToolbar: View
     private lateinit var historyButton: Button
     private lateinit var bookmarksButton: Button
+    private lateinit var tocButton: Button
+    private lateinit var tocDirButton: Button
     private lateinit var bookmarkIndicator: View
+
+    private lateinit var tocDirectoryManager: TocDirectoryManager
 
     private var bookReader: BookReader? = null
     private var currentDocWidth = 0
@@ -67,6 +72,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val openTocDirLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let {
+            if (tocDirectoryManager.saveTocDirUri(it)) {
+                Toast.makeText(this, "TOC directory updated", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Failed to set TOC directory", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     companion object {
         private const val NONE = 0
         private const val DRAG = 1
@@ -89,6 +104,8 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
+        tocDirectoryManager = TocDirectoryManager(this)
+
         imageView = findViewById(R.id.pdfImageView)
         imageView.setOnTouchListener { v, event ->
             handleTouch(event)
@@ -105,6 +122,8 @@ class MainActivity : AppCompatActivity() {
         topToolbar = findViewById(R.id.topToolbar)
         historyButton = findViewById(R.id.historyButton)
         bookmarksButton = findViewById(R.id.bookmarksButton)
+        tocButton = findViewById(R.id.tocButton)
+        tocDirButton = findViewById(R.id.tocDirButton)
         bookmarkIndicator = findViewById(R.id.bookmarkIndicator)
 
         pageSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -123,6 +142,14 @@ class MainActivity : AppCompatActivity() {
 
         bookmarksButton.setOnClickListener {
             showBookmarksDialog()
+        }
+
+        tocButton.setOnClickListener {
+            showTocDialog()
+        }
+
+        tocDirButton.setOnClickListener {
+            openTocDirLauncher.launch(tocDirectoryManager.getTocDirUri())
         }
 
         val uri = if (intent?.action == Intent.ACTION_SEND) {
@@ -245,6 +272,38 @@ class MainActivity : AppCompatActivity() {
                 showPage(bookmarks[which])
             }
             .show()
+    }
+
+    private fun showTocDialog() {
+        val uri = currentUri ?: return
+        when (val result = tocDirectoryManager.getTocItems(uri)) {
+            is TocResult.DirNotSet -> {
+                Toast.makeText(this, "TOC directory not set. Please set TOC Dir.", Toast.LENGTH_SHORT).show()
+            }
+            is TocResult.FileNotFound -> {
+                Toast.makeText(this, "TOC file not found: ${result.fileName}", Toast.LENGTH_SHORT).show()
+            }
+            is TocResult.ParseError -> {
+                Toast.makeText(this, "Failed to parse TOC file: ${result.fileName}", Toast.LENGTH_SHORT).show()
+            }
+            is TocResult.Success -> {
+                val tocItems = result.items
+                val items = tocItems.map { "${it.pageNumber}: ${it.title}" }
+                val adapter = ArrayAdapter(
+                    this,
+                    R.layout.dialog_toc_item,
+                    android.R.id.text1,
+                    items
+                )
+                AlertDialog.Builder(this)
+                    .setTitle("Table of Contents")
+                    .setAdapter(adapter) { _, which ->
+                        val selectedItem = tocItems[which]
+                        showPage(selectedItem.pageIndex)
+                    }
+                    .show()
+            }
+        }
     }
 
     private fun toggleBookmark(uri: Uri, page: Int) {
