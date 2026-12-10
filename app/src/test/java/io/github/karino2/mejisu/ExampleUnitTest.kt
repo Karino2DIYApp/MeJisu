@@ -1,4 +1,4 @@
-package io.github.karino2.croppagenate
+package io.github.karino2.mejisu
 
 import org.junit.Test
 

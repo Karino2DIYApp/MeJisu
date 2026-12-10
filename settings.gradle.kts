@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "CropPagenate"
+rootProject.name = "MeJisu"
 include(":app")

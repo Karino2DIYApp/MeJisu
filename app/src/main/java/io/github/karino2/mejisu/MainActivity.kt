@@ -1,4 +1,4 @@
-package io.github.karino2.croppagenate
+package io.github.karino2.mejisu
 
 import android.graphics.Bitmap
 import android.graphics.Matrix

@@ -3,15 +3,15 @@ plugins {
 }
 
 android {
-    namespace = "io.github.karino2.croppagenate"
+    namespace = "io.github.karino2.mejisu"
     compileSdk  = 37
 
     defaultConfig {
-        applicationId = "io.github.karino2.croppagenate"
+        applicationId = "io.github.karino2.mejisu"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "3"
+        versionCode = 1
+        versionName = "1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
