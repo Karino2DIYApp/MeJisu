@@ -9,6 +9,7 @@ import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.text.Normalizer
 
 data class TocItem(
     val pageIndex: Int,
@@ -55,13 +56,39 @@ class TocDirectoryManager(private val context: Context) {
         return if (docFile != null && docFile.exists() && docFile.canRead()) docFile else null
     }
 
-    fun findFile(fileName: String): DocumentFile? {
-        val dir = getTocDirFile() ?: return null
-        return dir.findFile(fileName)
+    private fun normalizeName(name: String): String {
+        return Normalizer.normalize(name, Normalizer.Form.NFC).lowercase().trim()
     }
 
-    fun readText(fileName: String): String? {
-        val file = findFile(fileName) ?: return null
+    private fun extractBaseName(fileName: String): String {
+        val baseName = if (fileName.contains('.')) {
+            fileName.substringBeforeLast('.')
+        } else {
+            fileName
+        }
+        return normalizeName(baseName)
+    }
+
+    fun findTocFileForUri(uri: Uri): DocumentFile? {
+        val dir = getTocDirFile() ?: return null
+        val targetBaseName = extractBaseName(getFileName(uri))
+
+        val files = dir.listFiles()
+        for (file in files) {
+            if (file.isFile) {
+                val name = file.name ?: continue
+                val ext = name.substringAfterLast('.', "").lowercase()
+                if (ext == "md") {
+                    if (extractBaseName(name) == targetBaseName) {
+                        return file
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    fun readTextFromFile(file: DocumentFile): String? {
         return try {
             context.contentResolver.openInputStream(file.uri)?.use { inputStream ->
                 BufferedReader(InputStreamReader(inputStream)).use { reader ->
@@ -87,7 +114,8 @@ class TocDirectoryManager(private val context: Context) {
     fun getTocItems(uri: Uri): TocResult {
         if (getTocDirUri() == null) return TocResult.DirNotSet
         val fileName = getTocFileName(uri)
-        val content = readText(fileName) ?: return TocResult.FileNotFound(fileName)
+        val file = findTocFileForUri(uri) ?: return TocResult.FileNotFound(fileName)
+        val content = readTextFromFile(file) ?: return TocResult.FileNotFound(fileName)
         val items = parseTocContent(content)
         if (items.isEmpty()) return TocResult.ParseError(fileName)
         return TocResult.Success(items)
